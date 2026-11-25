@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2019 Northwestern University.
 # SPDX-FileCopyrightText: 2022 Forschungszentrum Jülich GmbH.
 # SPDX-FileCopyrightText: 2024-2025 Graz University of Technology.
+# SPDX-FileCopyrightText: 2026 CESNET a.l.e.
 # SPDX-License-Identifier: MIT
 
 """Invenio module to ease the creation and management of applications."""
@@ -108,7 +109,8 @@ def pyshell(cli_config, debug):
 @click.option(
     "--user-input/--no-input",
     default=True,
-    help="If input is disabled, uses the defaults (if --config is also passed, uses values from an .invenio config file).",  # noqa
+    help="If input is disabled, uses the defaults (if --config is also passed, uses values from an .invenio config file).",
+    # noqa
 )
 @click.option(
     "--config", required=False, help="The .invenio configuration file to use."
@@ -167,7 +169,6 @@ web_options = combine_decorators(
     ),
 )
 
-
 services_option = click.option(
     "--services/--no-services",
     "-s/-n",
@@ -175,7 +176,6 @@ services_option = click.option(
     is_flag=True,
     help="Enable/disable dockerized services (default: enabled).",
 )
-
 
 worker_options = combine_decorators(
     click.option(
@@ -197,9 +197,19 @@ worker_options = combine_decorators(
         help="Celery pool implementation (default: prefork, use solo for debugging)",
     ),
     click.option(
-        "--jobs-scheduler/--no-jobs-scheduler",
+        "--celery-schedulers/--no-celery-schedulers",
         default=True,
-        help="Enable/disable separate jobs scheduler (default: enabled)",
+        help="Enable/disable celery schedulers (for Invenio Jobs & celery tasks) (default: enabled)",
+    ),
+    click.option(
+        "--jobs-scheduler/--no-jobs-scheduler",
+        default=None,
+        type=click.BOOL,
+        help=(
+            "Enable/disable the separate jobs scheduler. "
+            "Deprecated: use --celery-schedulers instead. "
+            "If omitted, --celery-schedulers determines the behavior."
+        ),
     ),
 )
 
@@ -243,7 +253,13 @@ def run_web(cli_config, host, port, debug, services):
 @worker_options
 @pass_cli_config
 def run_worker(
-    cli_config, services, celery_log_file, celery_log_level, celery_pool, jobs_scheduler
+    cli_config,
+    services,
+    celery_log_file,
+    celery_log_level,
+    celery_pool,
+    jobs_scheduler,
+    celery_schedulers,
 ):
     """Starts the local development server."""
     if services:
@@ -252,12 +268,20 @@ def run_worker(
         # fail and exit if containers are not running
         handle_process_response(response)
 
+    if jobs_scheduler is not None:
+        click.echo(
+            "Warning: --jobs-scheduler is deprecated. "
+            "Use --celery-schedulers instead.",
+            err=True,
+        )
+        celery_schedulers = jobs_scheduler
+
     commands = LocalCommands(cli_config)
     processes = commands.run_worker(
         celery_log_file=celery_log_file,
         celery_log_level=celery_log_level,
         celery_pool=celery_pool,
-        jobs_scheduler=jobs_scheduler,
+        celery_schedulers=celery_schedulers,
     )
     for proc in processes:
         proc.wait()
@@ -278,6 +302,7 @@ def run_all(
     celery_log_level,
     celery_pool,
     jobs_scheduler,
+    celery_schedulers,
 ):
     """Starts web and worker development servers."""
     if services:
@@ -285,6 +310,14 @@ def run_all(
         response = cmds.ensure_containers_running()
         # fail and exit if containers are not running
         handle_process_response(response)
+
+    if jobs_scheduler is not None:
+        click.echo(
+            "Warning: --jobs-scheduler is deprecated. "
+            "Use --celery-schedulers instead.",
+            err=True,
+        )
+        celery_schedulers = jobs_scheduler
 
     host = host or cli_config.get_web_host()
     port = port or cli_config.get_web_port()
@@ -298,7 +331,7 @@ def run_all(
         celery_log_file=celery_log_file,
         celery_log_level=celery_log_level,
         celery_pool=celery_pool,
-        jobs_scheduler=jobs_scheduler,
+        celery_schedulers=celery_schedulers,
     )
     for proc in processes:
         proc.wait()
