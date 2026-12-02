@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2020 CERN.
 # SPDX-FileCopyrightText: 2022-2026 Graz University of Technology.
 # SPDX-FileCopyrightText: 2026 Northwestern University.
+# SPDX-FileCopyrightText: 2026 CESNET a.l.e.
 # SPDX-License-Identifier: MIT
 
 """Invenio module to ease the creation and management of applications."""
@@ -20,7 +21,6 @@ from ..helpers import env, filesystem
 from ..helpers.package_managers import LocalOp
 from ..helpers.process import ProcessResponse
 from ..helpers.rpc import RPCOp
-from ..helpers.versions import rdm_version
 from .commands import Commands
 
 
@@ -189,7 +189,8 @@ class LocalCommands(Commands):
         celery_log_file=None,
         celery_log_level="INFO",
         celery_pool="prefork",
-        jobs_scheduler=True,
+        jobs_scheduler=None,
+        celery_schedulers=True,
     ):
         """Run Celery worker."""
         click.secho("Starting celery worker...", fg="green")
@@ -200,7 +201,6 @@ class LocalCommands(Commands):
             "--app",
             "invenio_app.celery",
             "worker",
-            "--beat",
             "--events",
             "--loglevel",
             celery_log_level,
@@ -222,29 +222,40 @@ class LocalCommands(Commands):
         click.secho("Worker running!", fg="green")
         processes.append(proc)
 
-        if jobs_scheduler:
-            processes.extend(
-                self.run_jobs_scheduler(celery_log_file, celery_log_level, celery_pool)
-            )
+        if celery_schedulers:
+            if jobs_scheduler != False:
+                processes.extend(self.run_jobs_scheduler(celery_log_file, celery_log_level))
+            processes.extend(self.run_task_scheduler(celery_log_file, celery_log_level))
 
         return processes
 
-    def run_jobs_scheduler(
-        self, celery_log_file=None, celery_log_level="INFO", celery_pool="prefork"
-    ):
-        """Run Celery beat scheduler for jobs."""
-        # Jobs scheduler is only available in RDM v13+
-        version = rdm_version(self.cli_config)
-        if version is None:
-            click.secho(
-                "RDM version couldn't be determined. Not running jobs scheduler.",
-                fg="yellow",
-                err=True,
-            )
-            return []
-        elif version[0] < 13:
-            return []
+    def run_task_scheduler(self, celery_log_file=None, celery_log_level="INFO"):
+        """Run Celery beat scheduler."""
+        click.secho("Starting task scheduler...", fg="green")
 
+        pkg_man = self.cli_config.python_package_manager
+        beat_command = pkg_man.run_command(
+            "celery",
+            "--app",
+            "invenio_app.celery",
+            "beat",
+            "--loglevel",
+            celery_log_level,
+        )
+
+        if celery_log_file:
+            beat_command += [
+                "--logfile",
+                celery_log_file,
+            ]
+
+        proc = popen(beat_command)
+        self._handle_sigint("Task scheduler", proc)
+        click.secho("Task scheduler running!", fg="green")
+        return [proc]
+
+    def run_jobs_scheduler(self, celery_log_file=None, celery_log_level="INFO"):
+        """Run Celery beat scheduler for Invenio Jobs."""
         click.secho("Starting jobs scheduler...", fg="green")
 
         pkg_man = self.cli_config.python_package_manager
@@ -257,8 +268,6 @@ class LocalCommands(Commands):
             "invenio_jobs.services.scheduler:RunScheduler",
             "--loglevel",
             celery_log_level,
-            "--pool",
-            celery_pool,
         )
 
         if celery_log_file:
@@ -281,7 +290,8 @@ class LocalCommands(Commands):
         celery_log_file=None,
         celery_log_level="INFO",
         celery_pool="prefork",
-        jobs_scheduler=True,
+        jobs_scheduler=None,
+        celery_schedulers=True,
     ):
         """Run all services."""
         processes = [
@@ -291,6 +301,7 @@ class LocalCommands(Commands):
                 celery_log_level=celery_log_level,
                 celery_pool=celery_pool,
                 jobs_scheduler=jobs_scheduler,
+                celery_schedulers=celery_schedulers,
             ),
         ]
 
