@@ -189,6 +189,7 @@ class LocalCommands(Commands):
         celery_log_file=None,
         celery_log_level="INFO",
         celery_pool="prefork",
+        jobs_scheduler=None,
         celery_schedulers=True,
     ):
         """Run Celery worker."""
@@ -222,7 +223,8 @@ class LocalCommands(Commands):
         processes.append(proc)
 
         if celery_schedulers:
-            processes.extend(self.run_jobs_scheduler(celery_log_file, celery_log_level))
+            if jobs_scheduler != False:
+                processes.extend(self.run_jobs_scheduler(celery_log_file, celery_log_level))
             processes.extend(self.run_task_scheduler(celery_log_file, celery_log_level))
 
         return processes
@@ -288,6 +290,7 @@ class LocalCommands(Commands):
         celery_log_file=None,
         celery_log_level="INFO",
         celery_pool="prefork",
+        jobs_scheduler=None,
         celery_schedulers=True,
     ):
         """Run all services."""
@@ -297,6 +300,7 @@ class LocalCommands(Commands):
                 celery_log_file=celery_log_file,
                 celery_log_level=celery_log_level,
                 celery_pool=celery_pool,
+                jobs_scheduler=jobs_scheduler,
                 celery_schedulers=celery_schedulers,
             ),
         ]
