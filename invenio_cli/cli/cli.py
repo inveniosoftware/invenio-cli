@@ -22,6 +22,7 @@ from ..commands import (
 )
 from ..helpers.cli_config import CLIConfig
 from ..helpers.cookiecutter_wrapper import CookiecutterWrapper
+from ..helpers.processes_supervisor import ProcessesSupervisor
 from .assets import assets
 from .containers import containers
 from .install import install
@@ -244,8 +245,7 @@ def run_web(cli_config, host, port, debug, services):
 
     commands = LocalCommands(cli_config)
     processes = commands.run_web(host=host, port=str(port), debug=debug)
-    for proc in processes:
-        proc.wait()
+    ProcessesSupervisor(click.echo).supervise(processes)
 
 
 @run_group.command("worker")
@@ -283,8 +283,7 @@ def run_worker(
         jobs_scheduler=jobs_scheduler,
         celery_schedulers=celery_schedulers,
     )
-    for proc in processes:
-        proc.wait()
+    ProcessesSupervisor(click.echo).supervise(processes)
 
 
 @run_group.command("all")
@@ -333,8 +332,7 @@ def run_all(
         jobs_scheduler=jobs_scheduler,
         celery_schedulers=celery_schedulers,
     )
-    for proc in processes:
-        proc.wait()
+    ProcessesSupervisor(click.echo).supervise(processes)
 
 
 @invenio_cli.command()

@@ -7,6 +7,7 @@
 
 from os import environ
 from pathlib import Path
+from subprocess import PIPE
 from unittest.mock import MagicMock, Mock, call, patch
 
 import pytest
@@ -425,3 +426,23 @@ def test_run_worker_with_celery_schedulers(p_popen, mock_cli_config):
     ]
     assert len(jobs_scheduler_commands) == 1
     assert "invenio_jobs.services.scheduler:RunScheduler" in jobs_scheduler_commands[0]
+
+
+@patch("invenio_cli.commands.local.popen")
+def test_run_all_returns_named_supervisable_processes(p_popen, mock_cli_config):
+    """Every process is named and started as the supervisor requires."""
+    commands = LocalCommands(mock_cli_config)
+
+    result = commands.run_all(host="127.0.0.1", port="5000")
+
+    assert [name for name, _ in result] == [
+        "Web server",
+        "Celery worker",
+        "Jobs scheduler",
+        "Task scheduler",
+    ]
+    assert p_popen.call_count == 4
+    for popen_call in p_popen.call_args_list:
+        assert popen_call.kwargs["start_new_session"] is True
+        assert popen_call.kwargs["stdout"] == PIPE
+        assert popen_call.kwargs["stderr"] == PIPE

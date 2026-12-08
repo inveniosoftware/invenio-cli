@@ -13,6 +13,7 @@ from distutils.dir_util import copy_tree
 from os import environ
 from pathlib import Path
 from shutil import copyfile
+from subprocess import PIPE
 from subprocess import Popen as popen
 
 import click
@@ -144,18 +145,8 @@ class LocalCommands(Commands):
                     break
         return response
 
-    def _handle_sigint(self, name, process):
-        """Terminate services on SIGINT."""
-        prev_handler = signal.getsignal(signal.SIGINT)
-
-        def _signal_handler(sig, frame):
-            click.secho(f"Stopping {name}...", fg="green")
-            process.terminate()
-            click.secho(f"{name} stopped...", fg="green")
-            if prev_handler is not None:
-                prev_handler(sig, frame)
-
-        signal.signal(signal.SIGINT, _signal_handler)
+    def _start_subprocess(self, command, env=None):
+        return popen(command, env=env, start_new_session=True, stdout=PIPE, stderr=PIPE)
 
     def run_web(self, host, port, debug=True):
         """Run development server."""
@@ -163,7 +154,7 @@ class LocalCommands(Commands):
         run_env = environ.copy()
         run_env["FLASK_DEBUG"] = "1" if debug else "0"
         pkg_man = self.cli_config.python_package_manager
-        proc = popen(
+        proc = self._start_subprocess(
             pkg_man.run_command(
                 "invenio",
                 "run",
@@ -180,9 +171,8 @@ class LocalCommands(Commands):
             ),
             env=run_env,
         )
-        self._handle_sigint("Web server", proc)
-        click.secho(f"Instance running!\nVisit https://{host}:{port}", fg="green")
-        return [proc]
+        click.secho(f"Instance started!\nVisit https://{host}:{port}", fg="green")
+        return [("Web server", proc)]
 
     def run_worker(
         self,
@@ -217,10 +207,9 @@ class LocalCommands(Commands):
             ]
 
         processes = []
-        proc = popen(celery_command)
-        self._handle_sigint("Celery worker", proc)
-        click.secho("Worker running!", fg="green")
-        processes.append(proc)
+        proc = self._start_subprocess(celery_command)
+        click.secho("Worker started!", fg="green")
+        processes.append(("Celery worker", proc))
 
         if celery_schedulers:
             if jobs_scheduler != False:
@@ -251,10 +240,9 @@ class LocalCommands(Commands):
                 celery_log_file,
             ]
 
-        proc = popen(beat_command)
-        self._handle_sigint("Task scheduler", proc)
-        click.secho("Task scheduler running!", fg="green")
-        return [proc]
+        proc = self._start_subprocess(beat_command)
+        click.secho("Task scheduler started!", fg="green")
+        return [("Task scheduler", proc)]
 
     def run_jobs_scheduler(self, celery_log_file=None, celery_log_level="INFO"):
         """Run Celery beat scheduler for Invenio Jobs."""
@@ -278,10 +266,9 @@ class LocalCommands(Commands):
                 celery_log_file,
             ]
 
-        proc = popen(beat_command)
-        self._handle_sigint("Jobs scheduler", proc)
-        click.secho("Jobs scheduler running!", fg="green")
-        return [proc]
+        proc = self._start_subprocess(beat_command)
+        click.secho("Jobs scheduler started!", fg="green")
+        return [("Jobs scheduler", proc)]
 
     def run_all(
         self,
