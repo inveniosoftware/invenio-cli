@@ -8,6 +8,13 @@
 Changes
 =======
 
+Version v1.14.1 (released 2026-12-08)
+
+- build: bump min required Python to 3.11
+- fix: celery commands (#442)
+- fix(i18n): disable fuzzy translations by default
+- fix: use correct location for files
+
 Version v1.14.0 (released 2026-11-02)
 
 - feat(rpc): make rpc socket path configurable
