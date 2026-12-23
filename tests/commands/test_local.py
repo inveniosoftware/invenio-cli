@@ -5,7 +5,7 @@
 
 """Module commands/local.py's tests."""
 
-from os import environ
+from os import environ, readlink
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, call, patch
 
@@ -102,7 +102,7 @@ def test_symlink_assets_templates(p_symlink, mock_cli_config):
 
 
 @pytest.mark.skip()
-@patch("invenio_cli.commands.local.copy_tree")
+@patch("invenio_cli.commands.local.filesystem.copy_tree")
 @patch("invenio_cli.commands.local.run_cmd")
 def test_update_statics_and_assets(p_run_cmd, p_copy_tree, mock_cli_config):
     commands = LocalCommands(mock_cli_config)
@@ -425,3 +425,40 @@ def test_run_worker_with_celery_schedulers(p_popen, mock_cli_config):
     ]
     assert len(jobs_scheduler_commands) == 1
     assert "invenio_jobs.services.scheduler:RunScheduler" in jobs_scheduler_commands[0]
+
+
+def test_statics_copy_and_symlink_twice(tmp_path, monkeypatch):
+    """Assets are copied to the instance, symlinked back, and can be re-copied."""
+    project_dir = tmp_path / "project"
+    instance_dir = tmp_path / "instance"
+    site_variables = "assets/less/site/globals/site.variables"
+    gitkeep = "assets/less/site/elements/.gitkeep"
+    logo = "static/images/logo.svg"
+
+    for rel in (site_variables, gitkeep, logo):
+        # write the files, the content of the file
+        # does not matter, used only for read check
+        (project_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (project_dir / rel).write_text(rel)
+
+    cli_config = Mock()
+    cli_config.get_project_dir.return_value = project_dir
+    cli_config.get_instance_path.return_value = instance_dir
+    monkeypatch.chdir(project_dir)  # static/ and assets/ are looked up in cwd
+    commands = LocalCommands(cli_config)
+
+    instance_file = instance_dir / site_variables
+
+    # First run: assets are copied, then replaced by symlinks to the project.
+    commands._statics()
+    assert instance_file.is_symlink()
+    assert Path(readlink(instance_file)) == project_dir / site_variables
+    assert (instance_dir / gitkeep).is_symlink()
+    assert (instance_dir / logo).read_text() == logo
+
+    # Second run: copying onto symlinks that point back at the source files
+    # must not fail (shutil.copytree raises SameFileError there by default).
+    (project_dir / site_variables).write_text("@primaryColor: red;")
+    commands._statics()
+    assert instance_file.is_symlink()
+    assert instance_file.read_text() == "@primaryColor: red;"

@@ -1,13 +1,15 @@
 # SPDX-FileCopyrightText: 2019 CERN.
 # SPDX-FileCopyrightText: 2019 Northwestern University.
+# SPDX-FileCopyrightText: 2026 CESNET a.l.e.
 # SPDX-License-Identifier: MIT
 
 """Invenio Filesystem helper functions."""
 
 import errno
 import hashlib
-from os import listdir, remove, symlink
-from os.path import isdir
+import shutil
+from os import listdir, remove, symlink, unlink
+from os.path import isdir, lexists
 from pathlib import Path
 
 from .process import ProcessResponse
@@ -58,3 +60,25 @@ def force_symlink(target, link_name):
             output = f"{output} Deleted already existing link."
 
     return ProcessResponse(output=output, status_code=0)
+
+
+def copy_tree(src_dir, dst_dir):
+    """Recursively copy src_dir into dst_dir, merging into existing dirs.
+
+    Unlike plain ``shutil.copytree``, existing destination files are removed
+    before copying, so symlinks pointing back at the source (as created by
+    ``LocalCommands._symlink_assets_templates``) are replaced instead of
+    raising ``SameFileError``.
+
+    :returns: list of paths of the copied files in dst_dir.
+    """
+    copied = []
+
+    def _copy(src, dst):
+        if lexists(dst):
+            unlink(dst)  # do not follow a symlink back into the source
+        shutil.copy2(src, dst)
+        copied.append(dst)
+
+    shutil.copytree(src_dir, dst_dir, copy_function=_copy, dirs_exist_ok=True)
+    return copied
