@@ -9,7 +9,6 @@
 
 import os
 import signal
-from distutils.dir_util import copy_tree
 from os import environ
 from pathlib import Path
 from shutil import copyfile
@@ -55,20 +54,15 @@ class LocalCommands(Commands):
         if rdm_static_dir_exists:
             static = "static"
             src_dir = self.cli_config.get_project_dir() / static
-            src_dir = str(src_dir)  # copy_tree below doesn't accept Path objects
             dst_dir = self.cli_config.get_instance_path() / static
-            dst_dir = str(dst_dir)
-            # using it for a different purpose then intended but very useful
-            copy_tree(src_dir, dst_dir)
+            filesystem.copy_tree(src_dir, dst_dir)
 
         if rdm_assets_dir_exists:
             assets = "assets"
             src_dir = self.cli_config.get_project_dir() / assets
-            src_dir = str(src_dir)
             dst_dir = self.cli_config.get_instance_path() / assets
-            dst_dir = str(dst_dir)
             # The full path to the files that were copied is returned
-            return copy_tree(src_dir, dst_dir)
+            return filesystem.copy_tree(src_dir, dst_dir)
         return []
 
     def _statics(self):
